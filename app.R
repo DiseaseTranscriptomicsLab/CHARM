@@ -1398,15 +1398,19 @@ server <- function(input, output, session) {
   # "K562" / "HEPG2"), so each gets its own reactiveVal + downloadHandler +
   # downloadButton with a unique id built from the plot's own output name.
   dyn_dl_store <- reactiveValues()
-  make_dyn_dl_handler <- function(plotname, filename_prefix,
-                                  width = 10, height = 7, dpi = 300) {
+  make_dyn_dl_handler <- function(plotname, filename_prefix, dl_id,
+                                  width = 10, height = 7) {
+    dl_set_base_dims(dl_id, width, height)
+    dl_register_dialog(dl_id)
     downloadHandler(
       filename = function() paste0(filename_prefix, "_", Sys.Date(), ".png"),
       content  = function(file) {
         p <- dyn_dl_store[[plotname]]
         req(p)
+        s <- dl_export_size(dl_id)
         ggplot2::ggsave(file, plot = p, device = "png",
-                        width = width, height = height, dpi = dpi, bg = "white")
+                        width = s$width, height = s$height, dpi = s$dpi,
+                        bg = "white", limitsize = FALSE)
       }
     )
   }
@@ -1420,17 +1424,17 @@ server <- function(input, output, session) {
     dyn_dl_store[[paste0(plotname, "_density")]] <- heat_res$density_plot
   }
   corr_dl_buttons <- function(plotname, prefix, key) {
-    btn <- function(id, label) downloadButton(id, label, class = "btn btn-sm btn-default",
+    btn <- function(id, label) dl_opts_button(id, label, class = "btn btn-sm btn-default",
                                               style = "margin-top:5px; margin-right:6px;")
     if (!corr_has_ref(key)) {
       id <- paste0("dl_", plotname)
-      output[[id]] <- make_dyn_dl_handler(plotname, prefix, width = 8, height = 6)
+      output[[id]] <- make_dyn_dl_handler(plotname, prefix, id, width = 8, height = 6)
       return(btn(id, "\u2193 Download plot"))
     }
     id_b <- paste0("dl_", plotname, "_bar")
     id_d <- paste0("dl_", plotname, "_density")
-    output[[id_b]] <- make_dyn_dl_handler(paste0(plotname, "_bar"),     paste0(prefix, "_barplot"), width = 8, height = 6)
-    output[[id_d]] <- make_dyn_dl_handler(paste0(plotname, "_density"), paste0(prefix, "_density"), width = 16, height = 4)
+    output[[id_b]] <- make_dyn_dl_handler(paste0(plotname, "_bar"),     paste0(prefix, "_barplot"), id_b, width = 8, height = 6)
+    output[[id_d]] <- make_dyn_dl_handler(paste0(plotname, "_density"), paste0(prefix, "_density"), id_d, width = 16, height = 4)
     tagList(btn(id_b, "\u2193 Download bar plot"), btn(id_d, "\u2193 Download density plot"))
   }
   
@@ -1445,9 +1449,144 @@ server <- function(input, output, session) {
   }
   
   # ── Download handlers ─────────────────────────────────────────────────────
-  # Helper: build a plot downloadHandler from a dl_store key
-  make_dl_handler <- function(store_key, filename_prefix,
-                              width = 10, height = 7, dpi = 300) {
+  # ---- Export-size dialog ----------------------------------------------
+  # Every "Download plot" button opens a small dialog first, so the exported
+  # PNG's pixel size can be chosen per figure instead of being fixed in code.
+  #
+  # Why this is the knob that makes axis text bigger: ggplot2 sizes ALL text in
+  # *points*, i.e. a fixed PHYSICAL size (1 pt = 1/72 in), not a fixed fraction
+  # of the canvas. So dpi is deliberately held at 300 and the chosen pixel size
+  # sets the physical size handed to ggsave(), as inches = px / 300. Exporting
+  # smaller puts the same point-size text on a smaller canvas, which makes axis
+  # titles, tick labels and legends come out proportionally LARGER -- which is
+  # what a figure panel in a paper needs. Raising dpi alone would NOT do this:
+  # it adds pixels at the same physical size, so the text stays the same size
+  # relative to the panel.
+  DL_DPI     <- 300
+  DL_PRESETS <- c("Large \u2014 100% (default)"       = "1",
+                  "Medium \u2014 80%"                 = "0.8",
+                  "Small \u2014 65% (largest text)"   = "0.65")
+
+  # 100% size, in inches, per download id. Held as a function so the Binding
+  # heatmaps -- whose height depends on how many targets are selected -- report
+  # their current size rather than a stale fixed one.
+  dl_base_dims    <- new.env(parent = emptyenv())
+  dl_dialog_built <- new.env(parent = emptyenv())
+
+  dl_set_base_dims <- function(dl_id, width, height = NULL) {
+    dl_base_dims[[dl_id]] <- if (is.function(width)) width else function() c(width, height)
+  }
+  dl_get_base_dims <- function(dl_id) {
+    f <- dl_base_dims[[dl_id]]
+    if (is.null(f)) c(10, 7) else tryCatch(f(), error = function(e) c(10, 7))
+  }
+
+  # Resolve the ggsave() size (in inches) for a download id from the dialog.
+  dl_export_size <- function(dl_id) {
+    base <- dl_get_base_dims(dl_id)
+    if (identical(input[[paste0(dl_id, "_sizemode")]], "custom")) {
+      w <- suppressWarnings(as.numeric(input[[paste0(dl_id, "_wpx")]]))
+      h <- suppressWarnings(as.numeric(input[[paste0(dl_id, "_hpx")]]))
+      if (length(w) == 1 && length(h) == 1 && is.finite(w) && is.finite(h) &&
+          w >= 200 && h >= 200 && w <= 12000 && h <= 12000) {
+        return(list(width = w / DL_DPI, height = h / DL_DPI, dpi = DL_DPI))
+      }
+    }
+    sc <- suppressWarnings(as.numeric(input[[paste0(dl_id, "_scale")]]))
+    if (length(sc) != 1 || !is.finite(sc) || sc <= 0) sc <- 1
+    list(width = base[1] * sc, height = base[2] * sc, dpi = DL_DPI)
+  }
+
+  # The controls themselves, reusable in two places: inside the pop-up dialog,
+  # and inline (the GSEA pathway plot already lives in a modal and Shiny shows
+  # only one modal at a time, so that one gets the controls in its own body).
+  dl_size_controls <- function(dl_id) {
+    base <- dl_get_base_dims(dl_id)
+    keep <- function(suffix, default) {
+      v <- input[[paste0(dl_id, suffix)]]
+      if (is.null(v)) default else v
+    }
+    tagList(
+      radioButtons(paste0(dl_id, "_sizemode"), NULL, inline = TRUE,
+                   choices  = c("Preset" = "preset", "Custom (px)" = "custom"),
+                   selected = keep("_sizemode", "preset")),
+      conditionalPanel(
+        sprintf("input['%s_sizemode'] != 'custom'", dl_id),
+        radioButtons(paste0(dl_id, "_scale"), NULL,
+                     choices = DL_PRESETS, selected = keep("_scale", "1"))
+      ),
+      conditionalPanel(
+        sprintf("input['%s_sizemode'] == 'custom'", dl_id),
+        fluidRow(
+          column(6, numericInput(paste0(dl_id, "_wpx"), "Width (px)",
+                                 value = keep("_wpx", round(base[1] * DL_DPI)),
+                                 min = 200, max = 12000, step = 50)),
+          column(6, numericInput(paste0(dl_id, "_hpx"), "Height (px)",
+                                 value = keep("_hpx", round(base[2] * DL_DPI)),
+                                 min = 200, max = 12000, step = 50))
+        )
+      ),
+      uiOutput(paste0(dl_id, "_sizeinfo"))
+    )
+  }
+
+  # Register the pop-up dialog and the live pixel read-out for one download id.
+  # Safe to call repeatedly: Discovery-mode buttons are rebuilt on every
+  # re-render, but the observer and the output are only ever created once.
+  dl_register_dialog <- function(dl_id, title = "Export image size") {
+    if (!is.null(dl_dialog_built[[dl_id]])) return(invisible(NULL))
+    dl_dialog_built[[dl_id]] <- TRUE
+
+    output[[paste0(dl_id, "_sizeinfo")]] <- renderUI({
+      s <- dl_export_size(dl_id)
+      tags$div(
+        style = "margin-top:6px; font-size:13px; color:#A10702; font-weight:bold;",
+        sprintf("PNG: %d \u00d7 %d px   (%.2f \u00d7 %.2f in at %d dpi)",
+                round(s$width * s$dpi), round(s$height * s$dpi),
+                s$width, s$height, s$dpi)
+      )
+    })
+
+    seen <- 0L
+    observeEvent(input[[paste0(dl_id, "__opts")]], {
+      v <- input[[paste0(dl_id, "__opts")]]
+      # A re-rendered actionButton reports 0 again; that is not a click.
+      if (is.null(v) || v <= seen) {
+        seen <<- if (is.null(v)) 0L else v
+        return(invisible(NULL))
+      }
+      seen <<- v
+      showModal(modalDialog(
+        title = title, size = "s", easyClose = TRUE,
+        tags$p("Smaller exports make axis text, tick labels and legends proportionally larger.",
+               style = "color:#666; font-size:13px; margin-bottom:12px;"),
+        dl_size_controls(dl_id),
+        footer = tagList(
+          downloadButton(dl_id, "\u2193 Download PNG", class = "btn btn-sm btn-primary",
+                         onclick = "setTimeout(function(){ var b = document.querySelector('#shiny-modal [data-dismiss=modal], #shiny-modal [data-bs-dismiss=modal]'); if (b) b.click(); }, 1500);"),
+          modalButton("Cancel")
+        )
+      ))
+    }, ignoreInit = TRUE, ignoreNULL = TRUE)
+    invisible(NULL)
+  }
+
+  # Drop-in replacement for downloadButton() on PLOT downloads: same arguments,
+  # but opens the size dialog instead of downloading straight away. (Table/CSV
+  # downloads keep a plain downloadButton -- no pixel size to choose.)
+  dl_opts_button <- function(dl_id, label = "\u2193 Download plot",
+                             class = "btn btn-sm btn-default",
+                             style = "margin-top:5px;") {
+    dl_register_dialog(dl_id)
+    actionButton(paste0(dl_id, "__opts"), label, class = class, style = style)
+  }
+
+  # Helper: build a plot downloadHandler from a dl_store key. `width`/`height`
+  # are the 100% size in inches; the export dialog scales them from there.
+  make_dl_handler <- function(store_key, filename_prefix, dl_id,
+                              width = 10, height = 7) {
+    dl_set_base_dims(dl_id, width, height)
+    dl_register_dialog(dl_id)
     downloadHandler(
       filename = function() {
         rbp <- if (!is.null(input$expr_search_rbp) && nchar(input$expr_search_rbp) > 0)
@@ -1464,8 +1603,10 @@ server <- function(input, output, session) {
       content = function(file) {
         p <- dl_store[[store_key]]()
         req(p)
+        s <- dl_export_size(dl_id)
         ggplot2::ggsave(file, plot = p, device = "png",
-                        width = width, height = height, dpi = dpi, bg = "white")
+                        width = s$width, height = s$height, dpi = s$dpi,
+                        bg = "white", limitsize = FALSE)
       }
     )
   }
@@ -1497,7 +1638,7 @@ server <- function(input, output, session) {
   make_dl_ui <- function(store_key, dl_id, label = "\u2193 Download plot") {
     output[[paste0("dl_ui_", store_key)]] <- renderUI({
       req(!is.null(dl_store[[store_key]]()))
-      downloadButton(dl_id, label,
+      dl_opts_button(dl_id, label,
                      class = "btn btn-sm btn-default",
                      style = "margin-top:5px;")
     })
@@ -1559,15 +1700,15 @@ server <- function(input, output, session) {
   }
 
   # ── Plot download handlers ─────────────────────────────────────────────────
-  output$dl_expr_violin   <- make_dl_handler("expr_violin",   "expression_violin",   width = 8,  height = 6)
-  output$dl_shrna         <- make_dl_handler("shrna",         "shrna_efficiency",    width = 8,  height = 6)
-  output$dl_volcano       <- make_dl_handler("volcano",       "expression_volcano",  width = 6,  height = 5)
-  output$dl_gsea          <- make_dl_handler("gsea",          "expression_gsea",     width = 10, height = 8)
-  output$dl_expr_gene     <- make_dl_handler("expr_gene",     "expression_gene",     width = 8,  height = 7)
-  output$dl_expr_hallmark <- make_dl_handler("expr_hallmark", "expression_hallmark", width = 8,  height = 7)
-  output$dl_splice_violin <- make_dl_handler("splice_violin", "splicing_violin",     width = 8,  height = 6)
-  output$dl_shrna_splice  <- make_dl_handler("shrna_splice",  "shrna_efficiency_splice", width = 8, height = 6)
-  output$dl_splice_volcano<- make_dl_handler("splice_volcano","splicing_volcano",    width = 8,  height = 6)
+  output$dl_expr_violin   <- make_dl_handler("expr_violin",   "expression_violin",   "dl_expr_violin", width = 8,  height = 6)
+  output$dl_shrna         <- make_dl_handler("shrna",         "shrna_efficiency",    "dl_shrna", width = 8,  height = 6)
+  output$dl_volcano       <- make_dl_handler("volcano",       "expression_volcano",  "dl_volcano", width = 6,  height = 5)
+  output$dl_gsea          <- make_dl_handler("gsea",          "expression_gsea",     "dl_gsea", width = 10, height = 8)
+  output$dl_expr_gene     <- make_dl_handler("expr_gene",     "expression_gene",     "dl_expr_gene", width = 8,  height = 7)
+  output$dl_expr_hallmark <- make_dl_handler("expr_hallmark", "expression_hallmark", "dl_expr_hallmark", width = 8,  height = 7)
+  output$dl_splice_violin <- make_dl_handler("splice_violin", "splicing_violin",     "dl_splice_violin", width = 8,  height = 6)
+  output$dl_shrna_splice  <- make_dl_handler("shrna_splice",  "shrna_efficiency_splice", "dl_shrna_splice", width = 8, height = 6)
+  output$dl_splice_volcano<- make_dl_handler("splice_volcano","splicing_volcano",    "dl_splice_volcano", width = 8,  height = 6)
   # dl_binding is NOT built via make_dl_handler(): the Binding "All targets"
   # heatmap can have 100+ rows, and a fixed 12x9in export crammed every row
   # label on top of the next -- unreadable, even though the same heatmap
@@ -1604,6 +1745,27 @@ server <- function(input, output, session) {
     height_px / 72
   }
 
+  # How many targets the Binding heatmap is currently showing. Factored out of
+  # the download handler so the export dialog can report this plot's real
+  # 100% size (which grows with the number of targets) before saving.
+  binding_n_targets <- function() {
+    targets <- input$binding_target
+    n_targets <- tryCatch({
+      if (!is.null(targets) && "All" %in% targets) {
+        data <- binding_data()
+        rbp  <- input$binding_search
+        if (!is.null(data) && !is.null(rbp) && rbp %in% names(data)) {
+          length(names(data[[rbp]]))
+        } else 1
+      } else {
+        length(targets)
+      }
+    }, error = function(e) 1)
+    if (is.null(n_targets) || length(n_targets) == 0 || is.na(n_targets) || n_targets < 1) 1 else n_targets
+  }
+  dl_set_base_dims("dl_binding",
+                   function() c(12, binding_heatmap_dl_height_in(binding_n_targets())))
+  dl_register_dialog("dl_binding")
   output$dl_binding <- downloadHandler(
     filename = function() {
       rbp <- if (!is.null(input$binding_search) && nchar(input$binding_search) > 0)
@@ -1613,30 +1775,35 @@ server <- function(input, output, session) {
     content = function(file) {
       p <- dl_store$binding()
       req(p)
-      targets <- input$binding_target
-      n_targets <- tryCatch({
-        if (!is.null(targets) && "All" %in% targets) {
-          data <- binding_data()
-          rbp  <- input$binding_search
-          if (!is.null(data) && !is.null(rbp) && rbp %in% names(data)) {
-            length(names(data[[rbp]]))
-          } else 1
-        } else {
-          length(targets)
-        }
-      }, error = function(e) 1)
-      if (is.null(n_targets) || length(n_targets) == 0 || is.na(n_targets) || n_targets < 1) n_targets <- 1
-      height_in <- binding_heatmap_dl_height_in(n_targets)
+      s <- dl_export_size("dl_binding")
       ggplot2::ggsave(file, plot = p, device = "png",
-                      width = 12, height = height_in, dpi = 300, bg = "white",
-                      limitsize = FALSE)
+                      width = s$width, height = s$height, dpi = s$dpi,
+                      bg = "white", limitsize = FALSE)
     }
   )
-  output$dl_network       <- make_dl_handler("network",       "network",             width = 12, height = 9)
-  output$dl_event_dpsi    <- make_dl_handler("event_dpsi",    "splicing_event_dpsi", width = 8,  height = 6)
+  output$dl_network       <- make_dl_handler("network",       "network",             "dl_network", width = 12, height = 9)
+  output$dl_event_dpsi    <- make_dl_handler("event_dpsi",    "splicing_event_dpsi", "dl_event_dpsi", width = 8,  height = 6)
 
   # Discovery-mode (user-uploaded-file) plots -- previously not saveable.
-  output$dl_splice_initial <- make_dl_handler("splice_initial", "splicing_discovery_overview", width = 8,  height = 6)
+  output$dl_splice_initial <- make_dl_handler("splice_initial", "splicing_discovery_overview", "dl_splice_initial", width = 8,  height = 6)
+  binding_disc_n_targets <- function() {
+    targets <- input$binding_disc_target
+    n_targets <- tryCatch({
+      if (!is.null(targets) && "All" %in% targets) {
+        if (grepl("Intron Retention", input$binding_eventtype, ignore.case = TRUE)) {
+          length(ALL_BINDING_RBP_NAMES_IR)
+        } else {
+          length(ALL_BINDING_RBP_NAMES_ES)
+        }
+      } else {
+        length(targets)
+      }
+    }, error = function(e) 1)
+    if (is.null(n_targets) || length(n_targets) == 0 || is.na(n_targets) || n_targets < 1) 1 else n_targets
+  }
+  dl_set_base_dims("dl_binding_disc",
+                   function() c(12, binding_heatmap_dl_height_in(binding_disc_n_targets())))
+  dl_register_dialog("dl_binding_disc")
   output$dl_binding_disc   <- downloadHandler(
     filename = function() paste0("binding_discovery_", Sys.Date(), ".png"),
     content  = function(file) {
@@ -1647,25 +1814,12 @@ server <- function(input, output, session) {
       # multi-target heatmap has the exact same "readable on screen, garbled
       # once saved at a fixed size" problem as more targets are selected,
       # including "All" needing to be expanded to its real count first.
-      targets <- input$binding_disc_target
-      n_targets <- tryCatch({
-        if (!is.null(targets) && "All" %in% targets) {
-          if (grepl("Intron Retention", input$binding_eventtype, ignore.case = TRUE)) {
-            length(ALL_BINDING_RBP_NAMES_IR)
-          } else {
-            length(ALL_BINDING_RBP_NAMES_ES)
-          }
-        } else {
-          length(targets)
-        }
-      }, error = function(e) 1)
-      if (is.null(n_targets) || length(n_targets) == 0 || is.na(n_targets) || n_targets < 1) n_targets <- 1
-      # Same shared helper as dl_binding above (see its definition for why
-      # this is height_px/72, not /96, plus the taller ceiling for downloads).
-      height_in <- binding_heatmap_dl_height_in(n_targets)
+      # Size comes from the export dialog, whose 100% is the same
+      # targets-aware height dl_binding uses (see binding_disc_n_targets above).
+      s <- dl_export_size("dl_binding_disc")
       ggplot2::ggsave(file, plot = p, device = "png",
-                      width = 12, height = height_in, dpi = 300, bg = "white",
-                      limitsize = FALSE)
+                      width = s$width, height = s$height, dpi = s$dpi,
+                      bg = "white", limitsize = FALSE)
     }
   )
 
@@ -1841,6 +1995,10 @@ server <- function(input, output, session) {
       title = tagList(tags$b(pathway), tags$span(paste0("  \u2014  ", rbp, " KD, ", ds), style = "color:#666; font-size:14px;")),
       size = "l", easyClose = TRUE,
       plotOutput("gsea_pw_plot", height = "450px"),
+      tags$hr(style = "margin:14px 0 8px;"),
+      tags$div("Export size \u2014 smaller images give proportionally larger text.",
+               style = "color:#666; font-size:13px; margin-bottom:6px;"),
+      dl_size_controls("dl_gsea_pw"),
       footer = tagList(downloadButton("dl_gsea_pw", "\u2193 Download plot", class = "btn btn-sm btn-default"),
                        modalButton("Close"))
     ))
@@ -1849,6 +2007,8 @@ server <- function(input, output, session) {
     x <- gsea_pw_current(); req(x)
     gsea_pw_plot(x$ctx, x$rbp, x$ds)
   })
+  dl_set_base_dims("dl_gsea_pw", 8, 5)
+  dl_register_dialog("dl_gsea_pw")
   output$dl_gsea_pw <- downloadHandler(
     filename = function() {
       x <- gsea_pw_current()
@@ -1856,7 +2016,10 @@ server <- function(input, output, session) {
     },
     content = function(file) {
       x <- gsea_pw_current(); req(x)
-      ggsave(file, gsea_pw_plot(x$ctx, x$rbp, x$ds), width = 8, height = 5, dpi = 300, bg = "white")
+      s <- dl_export_size("dl_gsea_pw")
+      ggsave(file, gsea_pw_plot(x$ctx, x$rbp, x$ds),
+             width = s$width, height = s$height, dpi = s$dpi,
+             bg = "white", limitsize = FALSE)
     }
   )
   observeEvent(input$gsea_plot_click, {
@@ -4857,7 +5020,7 @@ server <- function(input, output, session) {
         shinycssloaders::withSpinner(
           plotOutput(paste0("binding_sim_plot_", ds_key, "_comb"), height = "340px"), type = 6),
         div(style = "text-align:center; margin-top:5px;",
-            downloadButton(paste0("dl_binding_sim_plot_", ds_key, "_comb"), "\u2193 Download plot",
+            dl_opts_button(paste0("dl_binding_sim_plot_", ds_key, "_comb"), "\u2193 Download plot",
                            class = "btn btn-sm btn-default"))
       ))
     }
@@ -4875,14 +5038,14 @@ server <- function(input, output, session) {
                  shinycssloaders::withSpinner(
                    plotOutput("binding_sim_plot_both_inc", height = bind_plot_height()), type = 6),
                  div(style = "text-align:center; margin-top:5px;",
-                     tagList(downloadButton("dl_binding_sim_plot_both_inc_bar", "\u2193 Download bar plot", class = "btn btn-sm btn-default", style = "margin-right:6px;"), downloadButton("dl_binding_sim_plot_both_inc_density", "\u2193 Download density plot", class = "btn btn-sm btn-default")))
+                     tagList(dl_opts_button("dl_binding_sim_plot_both_inc_bar", "\u2193 Download bar plot", class = "btn btn-sm btn-default", style = "margin-right:6px;"), dl_opts_button("dl_binding_sim_plot_both_inc_density", "\u2193 Download density plot", class = "btn btn-sm btn-default")))
           ),
           column(6,
                  tags$h5("Both Cells — Decreased Events", style = "text-align:center;"),
                  shinycssloaders::withSpinner(
                    plotOutput("binding_sim_plot_both_dec", height = bind_plot_height()), type = 6),
                  div(style = "text-align:center; margin-top:5px;",
-                     tagList(downloadButton("dl_binding_sim_plot_both_dec_bar", "\u2193 Download bar plot", class = "btn btn-sm btn-default", style = "margin-right:6px;"), downloadButton("dl_binding_sim_plot_both_dec_density", "\u2193 Download density plot", class = "btn btn-sm btn-default")))
+                     tagList(dl_opts_button("dl_binding_sim_plot_both_dec_bar", "\u2193 Download bar plot", class = "btn btn-sm btn-default", style = "margin-right:6px;"), dl_opts_button("dl_binding_sim_plot_both_dec_density", "\u2193 Download density plot", class = "btn btn-sm btn-default")))
           )
         ),
         
@@ -4895,14 +5058,14 @@ server <- function(input, output, session) {
                  shinycssloaders::withSpinner(
                    plotOutput("binding_sim_plot_K562_inc", height = bind_plot_height()), type = 6),
                  div(style = "text-align:center; margin-top:5px;",
-                     tagList(downloadButton("dl_binding_sim_plot_K562_inc_bar", "\u2193 Download bar plot", class = "btn btn-sm btn-default", style = "margin-right:6px;"), downloadButton("dl_binding_sim_plot_K562_inc_density", "\u2193 Download density plot", class = "btn btn-sm btn-default")))
+                     tagList(dl_opts_button("dl_binding_sim_plot_K562_inc_bar", "\u2193 Download bar plot", class = "btn btn-sm btn-default", style = "margin-right:6px;"), dl_opts_button("dl_binding_sim_plot_K562_inc_density", "\u2193 Download density plot", class = "btn btn-sm btn-default")))
           ),
           column(6,
                  tags$h5("K562 — Decreased Events", style = "text-align:center;"),
                  shinycssloaders::withSpinner(
                    plotOutput("binding_sim_plot_K562_dec", height = bind_plot_height()), type = 6),
                  div(style = "text-align:center; margin-top:5px;",
-                     tagList(downloadButton("dl_binding_sim_plot_K562_dec_bar", "\u2193 Download bar plot", class = "btn btn-sm btn-default", style = "margin-right:6px;"), downloadButton("dl_binding_sim_plot_K562_dec_density", "\u2193 Download density plot", class = "btn btn-sm btn-default")))
+                     tagList(dl_opts_button("dl_binding_sim_plot_K562_dec_bar", "\u2193 Download bar plot", class = "btn btn-sm btn-default", style = "margin-right:6px;"), dl_opts_button("dl_binding_sim_plot_K562_dec_density", "\u2193 Download density plot", class = "btn btn-sm btn-default")))
           )
         ),
         
@@ -4915,14 +5078,14 @@ server <- function(input, output, session) {
                  shinycssloaders::withSpinner(
                    plotOutput("binding_sim_plot_HEPG2_inc", height = bind_plot_height()), type = 6),
                  div(style = "text-align:center; margin-top:5px;",
-                     tagList(downloadButton("dl_binding_sim_plot_HEPG2_inc_bar", "\u2193 Download bar plot", class = "btn btn-sm btn-default", style = "margin-right:6px;"), downloadButton("dl_binding_sim_plot_HEPG2_inc_density", "\u2193 Download density plot", class = "btn btn-sm btn-default")))
+                     tagList(dl_opts_button("dl_binding_sim_plot_HEPG2_inc_bar", "\u2193 Download bar plot", class = "btn btn-sm btn-default", style = "margin-right:6px;"), dl_opts_button("dl_binding_sim_plot_HEPG2_inc_density", "\u2193 Download density plot", class = "btn btn-sm btn-default")))
           ),
           column(6,
                  tags$h5("HEPG2 — Decreased Events", style = "text-align:center;"),
                  shinycssloaders::withSpinner(
                    plotOutput("binding_sim_plot_HEPG2_dec", height = bind_plot_height()), type = 6),
                  div(style = "text-align:center; margin-top:5px;",
-                     tagList(downloadButton("dl_binding_sim_plot_HEPG2_dec_bar", "\u2193 Download bar plot", class = "btn btn-sm btn-default", style = "margin-right:6px;"), downloadButton("dl_binding_sim_plot_HEPG2_dec_density", "\u2193 Download density plot", class = "btn btn-sm btn-default")))
+                     tagList(dl_opts_button("dl_binding_sim_plot_HEPG2_dec_bar", "\u2193 Download bar plot", class = "btn btn-sm btn-default", style = "margin-right:6px;"), dl_opts_button("dl_binding_sim_plot_HEPG2_dec_density", "\u2193 Download density plot", class = "btn btn-sm btn-default")))
           )
         ),
         bind_combined_ui("HEPG2", "HEPG2")
@@ -4965,11 +5128,13 @@ server <- function(input, output, session) {
           output[[paste0("dl_", plot_id, "_bar")]] <- make_dyn_dl_handler(
             paste0(plot_id, "_bar"),
             paste0("binding_similar_profile_", ds_key, "_", dir_local, "_barplot"),
+            paste0("dl_", plot_id, "_bar"),
             width = 8, height = 6
           )
           output[[paste0("dl_", plot_id, "_density")]] <- make_dyn_dl_handler(
             paste0(plot_id, "_density"),
             paste0("binding_similar_profile_", ds_key, "_", dir_local, "_density"),
+            paste0("dl_", plot_id, "_density"),
             width = 8, height = 4
           )
         })
@@ -4999,6 +5164,7 @@ server <- function(input, output, session) {
           })
           output[[paste0("dl_", plot_id)]] <- make_dyn_dl_handler(
             plot_id, paste0("binding_similar_profile_", ds_key, "_together"),
+            paste0("dl_", plot_id),
             width = 16, height = 4
           )
         })
