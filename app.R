@@ -1401,6 +1401,7 @@ server <- function(input, output, session) {
   make_dyn_dl_handler <- function(plotname, filename_prefix, dl_id,
                                   width = 10, height = 7) {
     dl_set_base_dims(dl_id, width, height)
+    dl_set_plot_fn(dl_id, function() dyn_dl_store[[plotname]])
     dl_register_dialog(dl_id)
     downloadHandler(
       filename = function() paste0(filename_prefix, "_", Sys.Date(), ".png"),
@@ -1472,6 +1473,16 @@ server <- function(input, output, session) {
   # their current size rather than a stale fixed one.
   dl_base_dims    <- new.env(parent = emptyenv())
   dl_dialog_built <- new.env(parent = emptyenv())
+  dl_plot_fns     <- new.env(parent = emptyenv())
+
+  # Longest edge, in pixels, of the preview actually rendered in the dialog.
+  # The preview is a real render, so this is a speed knob, not a quality one.
+  DL_PREVIEW_PX <- 760
+
+  # How to fetch the plot behind a download id, so the dialog can preview
+  # exactly what the download would write.
+  dl_set_plot_fn <- function(dl_id, fn) dl_plot_fns[[dl_id]] <- fn
+  dl_get_plot_fn <- function(dl_id) dl_plot_fns[[dl_id]]
 
   dl_set_base_dims <- function(dl_id, width, height = NULL) {
     dl_base_dims[[dl_id]] <- if (is.function(width)) width else function() c(width, height)
@@ -1547,6 +1558,36 @@ server <- function(input, output, session) {
       )
     })
 
+    # Preview. The plot is written to a temp PNG at the SAME width/height in
+    # INCHES the download would use, only at a lower dpi so it renders fast.
+    # Identical geometry is the whole point: text is sized in points, so the
+    # same point-size text on the same-size canvas means the preview's text
+    # proportions are exactly the saved file's. Rendering the plot at the
+    # dialog's own size instead would be useless here -- physical size is
+    # precisely the thing being changed.
+    #
+    # Debounced so dragging through the presets or typing a pixel width does
+    # not queue a re-render per keystroke (the Binding heatmaps are big).
+    prev_size <- shiny::debounce(reactive(dl_export_size(dl_id)), 500)
+    output[[paste0(dl_id, "_preview")]] <- renderImage({
+      fn <- dl_get_plot_fn(dl_id)
+      req(!is.null(fn))
+      p <- fn()
+      req(!is.null(p))
+      s <- prev_size()
+      # Scale dpi down so the long edge lands near DL_PREVIEW_PX; never scale
+      # UP past the real export dpi, and keep a floor so tiny custom sizes
+      # still render legibly.
+      prev_dpi <- max(36, min(s$dpi, DL_PREVIEW_PX / max(s$width, s$height)))
+      tmp <- tempfile(fileext = ".png")
+      ggplot2::ggsave(tmp, plot = p, device = "png",
+                      width = s$width, height = s$height, dpi = prev_dpi,
+                      bg = "white", limitsize = FALSE)
+      list(src = tmp, contentType = "image/png",
+           style = "max-width:100%; height:auto; border:1px solid #ddd;",
+           alt = "Preview of the image that will be downloaded")
+    }, deleteFile = TRUE)
+
     seen <- 0L
     observeEvent(input[[paste0(dl_id, "__opts")]], {
       v <- input[[paste0(dl_id, "__opts")]]
@@ -1557,10 +1598,21 @@ server <- function(input, output, session) {
       }
       seen <<- v
       showModal(modalDialog(
-        title = title, size = "s", easyClose = TRUE,
-        tags$p("Smaller exports make axis text, tick labels and legends proportionally larger.",
+        title = title, size = "l", easyClose = TRUE,
+        tags$p(paste("Smaller exports make axis text, tick labels and legends proportionally larger.",
+                     "The preview is rendered at the size chosen here, so its proportions are",
+                     "exactly those of the saved file."),
                style = "color:#666; font-size:13px; margin-bottom:12px;"),
-        dl_size_controls(dl_id),
+        fluidRow(
+          column(5, dl_size_controls(dl_id)),
+          column(7,
+                 tags$div(
+                   style = "text-align:center;",
+                   shinycssloaders::withSpinner(
+                     imageOutput(paste0(dl_id, "_preview"), inline = TRUE),
+                     type = 6, proxy.height = "320px")
+                 ))
+        ),
         footer = tagList(
           downloadButton(dl_id, "\u2193 Download PNG", class = "btn btn-sm btn-primary",
                          onclick = "setTimeout(function(){ var b = document.querySelector('#shiny-modal [data-dismiss=modal], #shiny-modal [data-bs-dismiss=modal]'); if (b) b.click(); }, 1500);"),
@@ -1586,6 +1638,7 @@ server <- function(input, output, session) {
   make_dl_handler <- function(store_key, filename_prefix, dl_id,
                               width = 10, height = 7) {
     dl_set_base_dims(dl_id, width, height)
+    dl_set_plot_fn(dl_id, function() dl_store[[store_key]]())
     dl_register_dialog(dl_id)
     downloadHandler(
       filename = function() {
@@ -1765,6 +1818,7 @@ server <- function(input, output, session) {
   }
   dl_set_base_dims("dl_binding",
                    function() c(12, binding_heatmap_dl_height_in(binding_n_targets())))
+  dl_set_plot_fn("dl_binding", function() dl_store$binding())
   dl_register_dialog("dl_binding")
   output$dl_binding <- downloadHandler(
     filename = function() {
@@ -1803,6 +1857,7 @@ server <- function(input, output, session) {
   }
   dl_set_base_dims("dl_binding_disc",
                    function() c(12, binding_heatmap_dl_height_in(binding_disc_n_targets())))
+  dl_set_plot_fn("dl_binding_disc", function() dl_store$binding_disc())
   dl_register_dialog("dl_binding_disc")
   output$dl_binding_disc   <- downloadHandler(
     filename = function() paste0("binding_discovery_", Sys.Date(), ".png"),
@@ -2008,6 +2063,10 @@ server <- function(input, output, session) {
     gsea_pw_plot(x$ctx, x$rbp, x$ds)
   })
   dl_set_base_dims("dl_gsea_pw", 8, 5)
+  dl_set_plot_fn("dl_gsea_pw", function() {
+    x <- gsea_pw_current()
+    if (is.null(x)) NULL else gsea_pw_plot(x$ctx, x$rbp, x$ds)
+  })
   dl_register_dialog("dl_gsea_pw")
   output$dl_gsea_pw <- downloadHandler(
     filename = function() {
