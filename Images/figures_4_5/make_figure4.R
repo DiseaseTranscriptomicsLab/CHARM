@@ -1,5 +1,5 @@
 # =============================================================================
-# figures_4_5/make_figure4.R -- paper Figure 4 (stress / TIA1 / YBX3)
+# Images/figures_4_5/make_figure4.R -- paper Figure 4 (stress / TIA1 / YBX3)
 # -----------------------------------------------------------------------------
 #   A  Stressed vs unstressed cells: SG competent | SG incompetent (B vs log2FC)
 #   B  TIA1 RNA binding maps (left column):  shRNA / with SG / without SG
@@ -15,10 +15,10 @@
 # across BOTH RBPs (259/1781/352 and 272/1640/480), so those columns use the
 # shared AllwSG / AllwoSG tables, while column 1 uses each RBP's own shRNA table.
 #
-# Run from the CHARM repo root:   source("figures_4_5/make_figure4.R")
+# Run from the CHARM repo root:   source("Images/figures_4_5/make_figure4.R")
 # =============================================================================
 
-source("figures_4_5/_figure_common.R")
+source("Images/figures_4_5/_figure_common.R")
 
 RBPS       <- c("TIA1", "YBX3")     # one row of maps each
 # Checked against the 36 published counts: dPSI 0.1 with the original
@@ -40,7 +40,7 @@ allwsg_path <- function() {
 }
 
 # -- 1. inputs -----------------------------------------------------------------
-# All in figures_4_5/data_fig4_5/. Originals (under PROJECTS_ROOT):
+# All in Images/figures_4_5/data_fig4_5/. Originals (under PROJECTS_ROOT):
 #   eCLIPSE_BigExon.csv <- StressGranules/AS.WC_Transcriptome/eCLIPSE/eCLIPSE_BigExon.csv
 #   TIA1_Vulcan_all.txt <- StressGranules/AS.WC_Transcriptome/shRNAExp/TIA1/Vulcan_all.txt
 #   YBX3_Vulcan_all.txt <- StressGranules/AS.WC_Transcriptome/shRNAExp/YBX3/Vulcan_all.txt

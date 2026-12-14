@@ -1,5 +1,5 @@
 # =============================================================================
-# figures_4_5/_figure_common.R -- shared setup for make_figure4.R / make_figure5.R
+# Images/figures_4_5/_figure_common.R -- shared setup for make_figure4.R / make_figure5.R
 # -----------------------------------------------------------------------------
 # Rebuilds paper Figures 4 and 5 entirely in R, panel by panel, assembled with
 # ggpubr::ggarrange(). No PowerPoint step.
@@ -12,12 +12,12 @@
 #   Fig 5 D      VerenaAS_script.Rmd,  "RBM39 vs Candidates"         (line ~645)
 #
 # RUN FROM THE CHARM REPO ROOT:
-#     setwd("/path/to/CHARM"); source("figures_4_5/make_figure5.R")
+#     setwd("/path/to/CHARM"); source("Images/figures_4_5/make_figure5.R")
 #
 # -----------------------------------------------------------------------------
 # WHAT YOU MUST PROVIDE, AND WHERE
 # -----------------------------------------------------------------------------
-# Copy these ten files into   figures_4_5/data_fig4_5/   using the names in the
+# Copy these ten files into   Images/figures_4_5/data_fig4_5/   using the names in the
 # left column. Four sources are all called Vulcan_all.txt in different RBP
 # folders, so they get an RBP prefix here -- otherwise they would collide.
 # Source paths are relative to PROJECTS_ROOT (default ~/Projects).
@@ -66,8 +66,8 @@ PROJECTS_ROOT <- Sys.getenv("CHARM_PROJECTS_ROOT", unset = "~/Projects")
 # ---- derived paths ----------------------------------------------------------
 PROJECTS_ROOT <- path.expand(PROJECTS_ROOT)
 CHARM_ROOT    <- path.expand(getOption("charm.root", getwd()))
-DATA_DIR      <- file.path(CHARM_ROOT, "figures_4_5", "data_fig4_5")
-OUT_DIR       <- file.path(CHARM_ROOT, "figures_4_5", "output")
+DATA_DIR      <- file.path(CHARM_ROOT, "Images", "figures_4_5", "data_fig4_5")
+OUT_DIR       <- file.path(CHARM_ROOT, "Images", "figures_4_5", "output")
 
 # Local name in data_fig4_5/  ->  original path, relative to PROJECTS_ROOT.
 # This table is the single source of truth for where each file came from; the
@@ -364,7 +364,7 @@ retune_map_text <- function(label_size = 4.6, text_size = 15, env = globalenv())
                     'expand = ggplot2::expansion(mult = 0.02)) + theme_void()'),
              src, fixed = TRUE)
   # 2. centre the three labels at 1/6, 1/2 and 5/6 of the width
-  src <- sub('x = 1(, y = 0,\\s*label = paste0\\("Maintained: )', 'x = 0.5\\1',  src)
+  src <- sub('x = 1(, y = 0,\\s*label = paste0\\("Unchanged: )', 'x = 0.5\\1',  src)
   src <- sub('x = 1(, y = 0,\\s*label = paste0\\("Decreased: )',  'x = 0.17\\1', src)
   src <- sub('x = 1(, y = 0,\\s*label = paste0\\("Increased: )',  'x = 0.83\\1', src)
   # 3. each label centred on its own x instead of the original spread
@@ -372,7 +372,7 @@ retune_map_text <- function(label_size = 4.6, text_size = 15, env = globalenv())
   src <- sub('(paste0\\("Decreased: (?s).*?)hjust = 1.75',  '\\1hjust = 0.5', src, perl = TRUE)
   # 4. two lines per label ("Decreased" over "191 (659)"): on one line the
   #    three labels are wider than the map and run into each other
-  for (w in c("Increased", "Maintained", "Decreased"))
+  for (w in c("Increased", "Unchanged", "Decreased"))
     src <- sub(paste0('"', w, ': "'), paste0('"', w, '\\n"'), src, fixed = TRUE)
   src <- gsub('")\\n")', '")")', src, fixed = TRUE)
   #    ...and a taller label row to hold them. The density plot (top) also
@@ -394,7 +394,7 @@ retune_map_text <- function(label_size = 4.6, text_size = 15, env = globalenv())
           left    = grepl('x = 0.17, y = 0', src, fixed = TRUE),
           right   = grepl('x = 0.83, y = 0', src, fixed = TRUE),
           size    = grepl(paste0("size = ", label_size), src, fixed = TRUE),
-          twoline = grepl('"Maintained\\n"', src, fixed = TRUE),
+          twoline = grepl('"Unchanged\\n"', src, fixed = TRUE),
           height  = grepl("heights = c(0.46, 0.2, 0.42)", src, fixed = TRUE),
           ybreaks = grepl("scale_y_continuous(n.breaks = 3)", src, fixed = TRUE))
   if (!all(ok))

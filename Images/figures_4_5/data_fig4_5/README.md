@@ -1,13 +1,13 @@
 # Figures 4 and 5: data and how to reproduce them
 
-Scripts (in `figures_4_5/`, run from the CHARM repo root):
+Scripts (in `Images/figures_4_5/`, run from the CHARM repo root):
 
 ```r
-source("figures_4_5/make_figure4.R")   # -> figures_4_5/output/Figure4.png
-source("figures_4_5/make_figure5.R")   # -> figures_4_5/output/Figure5.png
+source("Images/figures_4_5/make_figure4.R")   # -> Images/figures_4_5/output/Figure4.png
+source("Images/figures_4_5/make_figure5.R")   # -> Images/figures_4_5/output/Figure5.png
 ```
 
-Both use `figures_4_5/_figure_common.R` (shared setup) and Alex's
+Both use `Images/figures_4_5/_figure_common.R` (shared setup) and Alex's
 `eCLIPSE_full()` from `eCLIPSE/eCLIPSE_plotting_functions.Rmd`. R packages:
 data.table, ggplot2, ggpubr, ggrepel, knitr.
 
@@ -18,7 +18,7 @@ number on 11 Dec 2026.
 
 ## Input files
 
-Put each file in this folder (`figures_4_5/data_fig4_5/`) under the name in the
+Put each file in this folder (`Images/figures_4_5/data_fig4_5/`) under the name in the
 first column. Paths in the second column are relative to the projects root:
 `~/Projects` by default, or the `CHARM_PROJECTS_ROOT` environment variable. On
 the server that is `/mnt/scratch/home/alexandre/Projects`.
@@ -95,7 +95,7 @@ in brackets stay right, so the error is easy to miss. If you replace or add a
 table, rebuild it (one pass over the 14 GB file, about 95 s):
 
 ```r
-source("figures_4_5/_figure_common.R")
+source("Images/figures_4_5/_figure_common.R")
 build_binding_subset(all_figure_tables())
 ```
 

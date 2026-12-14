@@ -1,5 +1,5 @@
 # =============================================================================
-# figures_4_5/make_figure5.R -- paper Figure 5 (U2AF1 / U2AF2)
+# Images/figures_4_5/make_figure5.R -- paper Figure 5 (U2AF1 / U2AF2)
 # -----------------------------------------------------------------------------
 #   A  U2AF1 RNA binding maps, under RBM39 / U2AF1 / U2AF2 knockdown
 #   B  U2AF2 RNA binding maps, under the same three knockdowns
@@ -11,10 +11,10 @@
 # similarity", line ~3521); panel D from VerenaAS_script.Rmd ("RBM39 vs
 # Candidates", line ~645).
 #
-# Run from the CHARM repo root:   source("figures_4_5/make_figure5.R")
+# Run from the CHARM repo root:   source("Images/figures_4_5/make_figure5.R")
 # =============================================================================
 
-source("figures_4_5/_figure_common.R")
+source("Images/figures_4_5/_figure_common.R")
 
 BINDING_RBPS <- c("U2AF1", "U2AF2")   # rows A and B: whose eCLIP is profiled
 # dPSI cut-off separating decreased / maintained / increased events.
@@ -40,8 +40,8 @@ PAIRS <- list(list(x = "RBM39", y = "U2AF1", title = "U2AF1 vs RBM39"),
 # and prints the maps at ~8.4 pt and the C/D text at ~7.8 pt -- against ~4.5 pt
 # for the old 18 x 19 in sheet. The limit is not arithmetic: below ~6 in per
 # map the count labels and the heatmap numbers start to collide.
-FIG_W <- 12
-FIG_H <- 17.5
+FIG_W <- 14
+FIG_H <- 20
 
 # Highlighted events in panel D. Alex's chunk colours two events; the published
 # panel does not show them, so this is empty by default. Set to
@@ -49,7 +49,7 @@ FIG_H <- 17.5
 HIGHLIGHT_EVENTS <- character(0)
 
 # -- 1. inputs -----------------------------------------------------------------
-# All four live in figures_4_5/data_fig4_5/. Originals (under PROJECTS_ROOT):
+# All four live in Images/figures_4_5/data_fig4_5/. Originals (under PROJECTS_ROOT):
 #   eCLIPSE_BigExon.csv  <- StressGranules/AS.WC_Transcriptome/eCLIPSE/eCLIPSE_BigExon.csv
 #   RBM39_Vulcan_all.txt <- JesusGil/SplicingPerSe/NEW_VulcanTable_rbm39_prol.txt
 #   U2AF1_Vulcan_all.txt <- StressGranules/AS.WC_Transcriptome/shRNAExp/U2AF1/Vulcan_all.txt

@@ -165,7 +165,7 @@ eCLIPSE_full <- function(rnamapfile, pvalthreshold=0.05, PSIthreshold=0.05, ASfi
     labels_plot <- ggplot() +
       annotate("text", x = 1, y = 0, label = paste0("Increased: ",length(unique(rnamapfile_rbp_increased_rbp$EVENT)), " (", nrow(ASfile_filt_increased), ")\n"),
                color = "#de425b", size = 4.5, fontface = "bold", hjust= -0.75) +
-      annotate("text", x = 1, y = 0, label = paste0("Maintained: ",length(unique(rnamapfile_rbp_maintained_rbp$EVENT)), " (", nrow(ASfile_filt_maintained), ")\n"),
+      annotate("text", x = 1, y = 0, label = paste0("Unchanged: ",length(unique(rnamapfile_rbp_maintained_rbp$EVENT)), " (", nrow(ASfile_filt_maintained), ")\n"),
                color = "black", size = 4.5, fontface = "bold",hjust=0.5) +
       annotate("text", x = 1, y = 0, label = paste0("Decreased: ",length(unique(rnamapfile_rbp_decreased_rbp$EVENT)), " (", nrow(ASfile_filt_decreased), ")\n"),
                color = "#769fca", size = 4.5, fontface = "bold", hjust=1.75) +
@@ -378,7 +378,7 @@ eCLIPSE_full_IR <- function(rnamapfile, pvalthreshold=0.05, PSIthreshold=0.05, A
     labels_plot <- ggplot() +
       annotate("text", x = 1, y = 0, label = paste0("Increased: ",length(table(rnamapfile_rbp_increased_rbp$EVENT)), " (", nrow(ASfile_filt_increased), ")\n"),
                color = "#de425b", size = 4, fontface = "bold", hjust= -0.75) +
-      annotate("text", x = 1, y = 0, label = paste0("Maintained: ",length(table(rnamapfile_rbp_maintained_rbp$EVENT)), " (", nrow(ASfile_filt_maintained), ")\n"),
+      annotate("text", x = 1, y = 0, label = paste0("Unchanged: ",length(table(rnamapfile_rbp_maintained_rbp$EVENT)), " (", nrow(ASfile_filt_maintained), ")\n"),
                color = "black", size = 4, fontface = "bold",hjust=0.5) +
       annotate("text", x = 1, y = 0, label = paste0("Decreased: ",length(table(rnamapfile_rbp_decreased_rbp$EVENT)), " (", nrow(ASfile_filt_decreased), ")\n"),
                color = "#769fca", size = 4, fontface = "bold", hjust=1.75) +

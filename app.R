@@ -4604,7 +4604,7 @@ server <- function(input, output, session) {
                label = paste0("Increased: ", inc_total, "\n"),
                color = inc_color, size = CHARM_GEOM_TEXT, fontface = "bold", hjust = -0.75, family = CHARM_FONT) +
       annotate("text", x = 1, y = 0,
-               label = paste0("Maintained: ", maint_total, "\n"),
+               label = paste0("Unchanged: ", maint_total, "\n"),
                color = maint_color, size = CHARM_GEOM_TEXT, fontface = "bold", hjust = 0.5, family = CHARM_FONT) +
       annotate("text", x = 1, y = 0,
                label = paste0("Decreased: ", dec_total, "\n"),
@@ -4628,7 +4628,7 @@ server <- function(input, output, session) {
       footnote_lines <- character(0)
       if (is_maximised_choice) {
         footnote_lines <- c(footnote_lines,
-          "Increased/Maintained/Decreased totals above use the 0.1 threshold (no single shared total exists across targets for 'maximised' choices).")
+          "Increased/Unchanged/Decreased totals above use the 0.1 threshold (no single shared total exists across targets for 'maximised' choices).")
       }
       if (length(fallback_targets) > 0) {
         footnote_lines <- c(footnote_lines,

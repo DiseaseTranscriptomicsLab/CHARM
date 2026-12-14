@@ -1650,7 +1650,7 @@ eCLIPSE_full <- function(bindingvalues_nested, rnaBP, target, dPSI,
              label = paste0("Increased: ", inc_target, " (", inc_total, ")\n"),
              color = inc_color, size = CHARM_GEOM_TEXT, fontface = "bold", hjust = -0.75, family = CHARM_FONT) +
     annotate("text", x = 1, y = 0,
-             label = paste0("Maintained: ", maint_target, " (", maint_total, ")\n"),
+             label = paste0("Unchanged: ", maint_target, " (", maint_total, ")\n"),
              color = maint_color, size = CHARM_GEOM_TEXT, fontface = "bold", hjust = 0.5, family = CHARM_FONT) +
     annotate("text", x = 1, y = 0,
              label = paste0("Decreased: ", dec_target, " (", dec_total, ")\n"),
@@ -1991,7 +1991,7 @@ eCLIPSE_raw_user <- function(rnamapfile,
              label = paste0("Increased: ",  n_inc_rbp,   " (", n_inc_total,   ")\n"),
              color = inc_color,   size = CHARM_GEOM_TEXT, fontface = "bold", hjust = -0.75, family = CHARM_FONT) +
     annotate("text", x = 1, y = 0,
-             label = paste0("Maintained: ", n_maint_rbp, " (", n_maint_total, ")\n"),
+             label = paste0("Unchanged: ", n_maint_rbp, " (", n_maint_total, ")\n"),
              color = maint_color, size = CHARM_GEOM_TEXT, fontface = "bold", hjust =  0.5, family = CHARM_FONT) +
     annotate("text", x = 1, y = 0,
              label = paste0("Decreased: ",  n_dec_rbp,   " (", n_dec_total,   ")\n"),
@@ -2217,7 +2217,7 @@ build_binding_heatmap_user <- function(rnamapfile,
              label = paste0("Increased: ", n_inc_total, "\n"),
              color = inc_color_lbl, size = CHARM_GEOM_TEXT, fontface = "bold", hjust = -0.75, family = CHARM_FONT) +
     annotate("text", x = 1, y = 0,
-             label = paste0("Maintained: ", n_maint_total, "\n"),
+             label = paste0("Unchanged: ", n_maint_total, "\n"),
              color = maint_color_lbl, size = CHARM_GEOM_TEXT, fontface = "bold", hjust = 0.5, family = CHARM_FONT) +
     annotate("text", x = 1, y = 0,
              label = paste0("Decreased: ", n_dec_total, "\n"),
