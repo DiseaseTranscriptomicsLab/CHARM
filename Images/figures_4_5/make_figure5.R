@@ -17,14 +17,14 @@
 source("Images/figures_4_5/_figure_common.R")
 
 BINDING_RBPS <- c("U2AF1", "U2AF2")   # rows A and B: whose eCLIP is profiled
-# dPSI cut-off separating decreased / maintained / increased events.
-# Checked against every published number:
-#  - maps (A, B): RBM39 at 0.05, U2AF1 / U2AF2 at 0.1 reproduce all 36 counts;
-#    one threshold for all three gets at most 24/36.
-#  - panel C: 0.1 for all three knockdowns reproduces all 30 correlations
-#    (Alex's Binding_similarity_heatmap_dPSI0.1.png); RBM39 at 0.05 gets 13/30.
-# The legend's "0.1" is therefore right everywhere except the RBM39 map column.
-PSI_THRESH   <- c(RBM39 = 0.05, U2AF1 = 0.1, U2AF2 = 0.1)   # maps, per knockdown
+# dPSI cut-off separating decreased / unchanged / increased events.
+# 0.1 for every knockdown, in the maps (A, B) and in panel C, as the legend
+# states (decided Dec 2026 with Alex).
+# Note: the published V3 figure had the RBM39 map row at 0.05 (that is what
+# reproduces its counts exactly: 0.05 gives RBM39 699 / 635 / 223 events).
+# At 0.1 the RBM39 row has fewer decreased/increased events and its counts
+# differ from V3; the U2AF1 / U2AF2 rows and panel C are unchanged.
+PSI_THRESH   <- c(RBM39 = 0.1, U2AF1 = 0.1, U2AF2 = 0.1)    # maps, per knockdown
 PSI_THRESH_C <- c(RBM39 = 0.1,  U2AF1 = 0.1, U2AF2 = 0.1)   # panel C
 # x, y, title. All three read "<y axis> vs <x axis>". The published figure's
 # third panel is titled "U2AF1 vs U2AF2", but its own axes (y = U2AF2,
@@ -192,5 +192,5 @@ figure5 <- ggarrange(ggarrange(panelA, NULL, panelB, ncol = 3, widths = c(1, GAP
                      panelC, panelD,
                      ncol = 1, heights = c(9, 5, 3.5))
 
-report_print_size("Figure5.png", FIG_W, FIG_H)
-save_figure(figure5, "Figure5.png", FIG_W, FIG_H)
+report_print_size("Figure5_01.png", FIG_W, FIG_H)
+save_figure(figure5, "Figure5_01.png", FIG_W, FIG_H)

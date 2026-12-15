@@ -13,7 +13,7 @@ data.table, ggplot2, ggpubr, ggrepel, knitr.
 
 With the files and settings below, the scripts reproduce **every event count
 printed in the published figures** (36 in Figure 4 A/B/C maps, 36 in Figure 5
-A/B maps) and **all 30 correlations in Figure 5C**. This was checked number by
+A/B maps, with the V3 settings) and **all 30 correlations in Figure 5C**. This was checked number by
 number on 11 Dec 2026.
 
 ## Input files
@@ -67,7 +67,7 @@ reproduced without them.
 |---|---|---|
 | Event filter (both figures) | Alex's **original** filter: keep every VastDB exon event (`HsaEX…`) | `use_published_event_filter()` |
 | Fig 4 B, C | dPSI **0.1** for all six maps | `PSI_THRESH` in `make_figure4.R` |
-| Fig 5 A, B | dPSI **0.05** for the RBM39 knockdown, **0.1** for U2AF1 and U2AF2 | `PSI_THRESH` in `make_figure5.R` |
+| Fig 5 A, B | dPSI **0.1** for all three knockdowns (the published V3 figure had RBM39 at 0.05; see the note in `make_figure5.R`) | `PSI_THRESH` in `make_figure5.R` |
 | Fig 5 C | dPSI **0.1** for all three knockdowns | `PSI_THRESH_C` in `make_figure5.R` |
 
 **Why the event filter matters.** The repo copy of `eCLIPSE_full()` (commit
@@ -77,8 +77,9 @@ keeps every `HsaEX` event. The new filter changes the totals in brackets and
 every proportion (maps and Fig 5C). `use_published_event_filter()` restores the
 original line for the R session only; the Rmd is not modified.
 
-**Thresholds vs. the legends.** The Figure 5 legend says 0.1; that holds for
-everything except the RBM39 row of panels A and B (0.05).
+**Thresholds vs. the legends.** Since Dec 2026 every map and panel uses dPSI
+0.1, as both legends state. The V3 figure had the RBM39 row of Figure 5A/B at
+0.05, so the counts in that row differ from V3.
 
 ## The filtered binding matrix: eCLIPSE_BigExon_subset.csv
 
